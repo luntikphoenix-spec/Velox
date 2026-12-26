@@ -1,4 +1,6 @@
 
+<?xml version="1.0" encoding="utf-8"?>
+
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -7,10 +9,11 @@
         android:allowBackup="false"
         android:label="VELOX VPN"
         android:usesCleartextTraffic="false"
+        android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.velox.vpn.MainActivity"
             android:exported="true"
             android:screenOrientation="portrait">
 
@@ -22,4 +25,5 @@
         </activity>
 
     </application>
+
 </manifest>
