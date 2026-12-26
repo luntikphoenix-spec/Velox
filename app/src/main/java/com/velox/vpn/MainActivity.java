@@ -1,4 +1,6 @@
 
+package com.velox.vpn;
+
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
@@ -13,16 +15,15 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
-    private final int BG = Color.rgb(5, 5, 7);
-    private final int RED = Color.rgb(255, 20, 35);
-    private final int WHITE = Color.WHITE;
-    private final int GRAY = Color.rgb(145, 145, 150);
+    private static final int BG = Color.rgb(5, 5, 7);
+    private static final int RED = Color.rgb(255, 20, 35);
+    private static final int WHITE = Color.WHITE;
+    private static final int GRAY = Color.rgb(145, 145, 150);
 
     private String currentServer = "Germany";
-    private TextView status;
 
     private int dp(float value) {
-        return (int)(value * getResources()
+        return (int) (value * getResources()
                 .getDisplayMetrics().density + 0.5f);
     }
 
@@ -42,7 +43,7 @@ public class MainActivity extends Activity {
 
     private void showError() {
         TextView error = new TextView(this);
-        error.setText("VELOX VPN\n\nInterface error.\nPlease restart.");
+        error.setText("VELOX VPN\n\nSomething went wrong.");
         error.setTextColor(WHITE);
         error.setTextSize(18);
         error.setGravity(Gravity.CENTER);
@@ -117,6 +118,7 @@ public class MainActivity extends Activity {
         LinearLayout logo = horizontal();
 
         TextView emblem = text("⟪V⟫", 38, RED);
+
         logo.addView(emblem,
                 new LinearLayout.LayoutParams(dp(75), dp(65)));
 
@@ -135,6 +137,7 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView settings = text("⚙", 28, RED);
+
         logo.addView(settings,
                 new LinearLayout.LayoutParams(dp(48), dp(55)));
 
@@ -143,7 +146,7 @@ public class MainActivity extends Activity {
         page.addView(logo);
         space(page, 30);
 
-        // CONNECTION STATUS
+        // CONNECTION CIRCLE
 
         LinearLayout circle = vertical();
         circle.setGravity(Gravity.CENTER);
@@ -151,7 +154,7 @@ public class MainActivity extends Activity {
 
         TextView shield = text("♧", 58, RED);
 
-        status = text("NOT CONNECTED", 19, WHITE);
+        TextView status = text("NOT CONNECTED", 19, WHITE);
         status.setTypeface(Typeface.DEFAULT_BOLD);
 
         TextView hint = text(
@@ -164,9 +167,10 @@ public class MainActivity extends Activity {
 
         LinearLayout.LayoutParams cp =
                 new LinearLayout.LayoutParams(dp(250), dp(250));
-        cp.gravity = Gravity.CENTER;
 
+        cp.gravity = Gravity.CENTER;
         page.addView(circle, cp);
+
         space(page, 25);
 
         // CONNECT
@@ -176,10 +180,11 @@ public class MainActivity extends Activity {
         page.addView(connect,
                 new LinearLayout.LayoutParams(-1, dp(60)));
 
-        connect.setOnClickListener(v ->
-                Toast.makeText(this,
-                        "WireGuard connection is not configured yet",
-                        Toast.LENGTH_SHORT).show());
+        connect.setOnClickListener(v -> {
+            Toast.makeText(this,
+                    "WireGuard is not connected yet",
+                    Toast.LENGTH_SHORT).show();
+        });
 
         space(page, 12);
 
@@ -190,10 +195,11 @@ public class MainActivity extends Activity {
         page.addView(disconnect,
                 new LinearLayout.LayoutParams(-1, dp(55)));
 
-        disconnect.setOnClickListener(v ->
-                Toast.makeText(this,
-                        "VPN is not connected",
-                        Toast.LENGTH_SHORT).show());
+        disconnect.setOnClickListener(v -> {
+            Toast.makeText(this,
+                    "VPN is not connected",
+                    Toast.LENGTH_SHORT).show();
+        });
 
         space(page, 30);
 
@@ -217,7 +223,10 @@ public class MainActivity extends Activity {
         // SETTINGS
 
         LinearLayout settingsBox = vertical();
-        settingsBox.setPadding(dp(10), dp(8), dp(10), dp(10));
+
+        settingsBox.setPadding(
+                dp(10), dp(8), dp(10), dp(10));
+
         settingsBox.setBackground(shape(BG, 2, RED, 12));
 
         heading(settingsBox, "☷  SETTINGS");
@@ -225,15 +234,14 @@ public class MainActivity extends Activity {
         addSetting(settingsBox, "Auto Connect");
         addSetting(settingsBox, "Notifications");
 
-        TextView theme = text("◉   Theme: RED NEON", 14, WHITE);
-        theme.setGravity(Gravity.CENTER_VERTICAL);
-        theme.setPadding(dp(12), dp(14), dp(8), dp(14));
+        TextView theme = settingRow(
+                "◉   Theme", "RED NEON");
+
         settingsBox.addView(theme);
 
-        TextView config = text(
-                "⚙   VPN Configuration", 14, WHITE);
-        config.setGravity(Gravity.CENTER_VERTICAL);
-        config.setPadding(dp(12), dp(14), dp(8), dp(14));
+        TextView config = settingRow(
+                "⚙   VPN Configuration", "›");
+
         settingsBox.addView(config);
 
         config.setOnClickListener(v -> showSettings());
@@ -258,25 +266,33 @@ public class MainActivity extends Activity {
         setContentView(scroll);
     }
 
-    private void heading(LinearLayout parent, String title) {
+    private void heading(
+            LinearLayout parent, String title) {
+
         TextView t = text(title, 15, RED);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setPadding(dp(12), dp(10), dp(12), dp(10));
+
         parent.addView(t);
     }
 
     private void addServer(
-            LinearLayout parent, String flag, String country) {
+            LinearLayout parent,
+            String flag,
+            String country) {
 
         LinearLayout row = horizontal();
+
         row.setPadding(dp(10), dp(8), dp(10), dp(8));
         row.setBackground(shape(BG, 1, RED, 8));
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(-1, dp(54));
+
         params.setMargins(0, dp(4), 0, dp(4));
 
         TextView f = text(flag, 24, WHITE);
+
         row.addView(f,
                 new LinearLayout.LayoutParams(dp(52), -1));
 
@@ -291,15 +307,30 @@ public class MainActivity extends Activity {
 
         row.setOnClickListener(v -> {
             currentServer = country;
+
             Toast.makeText(this,
-                    country + " selected",
+                    currentServer + " selected",
                     Toast.LENGTH_SHORT).show();
         });
 
         parent.addView(row, params);
     }
 
-    private void addSetting(LinearLayout parent, String label) {
+    private TextView settingRow(
+            String left, String right) {
+
+        TextView t = text(
+                left + "                         " + right,
+                14, WHITE);
+
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(12), dp(14), dp(8), dp(14));
+
+        return t;
+    }
+
+    private void addSetting(
+            LinearLayout parent, String label) {
 
         LinearLayout row = horizontal();
 
@@ -318,28 +349,37 @@ public class MainActivity extends Activity {
 
         row.setOnClickListener(v -> {
             enabled[0] = !enabled[0];
+
             toggle.setText(enabled[0] ? "●" : "○");
-            toggle.setTextColor(enabled[0] ? RED : GRAY);
+
+            toggle.setTextColor(
+                    enabled[0] ? RED : GRAY);
         });
 
         parent.addView(row);
     }
 
-    private void addNav(LinearLayout parent, String label) {
+    private void addNav(
+            LinearLayout parent, String label) {
 
         TextView item = text(label, 13, RED);
+
         item.setPadding(dp(18), dp(8), dp(18), dp(8));
 
         parent.addView(item,
                 new LinearLayout.LayoutParams(0, dp(55), 1));
 
         item.setOnClickListener(v -> {
+
             if (label.contains("SETTINGS")) {
                 showSettings();
+
             } else if (label.contains("SERVERS")) {
+
                 Toast.makeText(this,
                         "Select a server above",
                         Toast.LENGTH_SHORT).show();
+
             } else {
                 buildHome();
             }
