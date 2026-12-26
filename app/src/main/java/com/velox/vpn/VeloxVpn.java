@@ -13,17 +13,14 @@ import java.nio.charset.StandardCharsets;
 public class VeloxVpn {
 
     private final GoBackend backend;
-
     private final Tunnel tunnel;
 
     public VeloxVpn(Context context) {
-
         backend = new GoBackend(
                 context.getApplicationContext()
         );
 
         tunnel = new Tunnel() {
-
             @Override
             public String getName() {
                 return "Velox";
@@ -35,35 +32,21 @@ public class VeloxVpn {
         };
     }
 
-    public void connect(String configText)
-            throws Exception {
-
+    public void connect(String configText) throws Exception {
         Config config = Config.parse(
                 new ByteArrayInputStream(
-                        configText.getBytes(
-                                StandardCharsets.UTF_8
-                        )
+                        configText.getBytes(StandardCharsets.UTF_8)
                 )
         );
 
-        backend.setState(
-                tunnel,
-                Tunnel.State.UP,
-                config
-        );
+        backend.setState(tunnel, Tunnel.State.UP, config);
     }
 
     public void disconnect() throws Exception {
-
-        backend.setState(
-                tunnel,
-                Tunnel.State.DOWN,
-                null
-        );
+        backend.setState(tunnel, Tunnel.State.DOWN, null);
     }
 
-    public Tunnel.State getState() {
-
+    public Tunnel.State getState() throws Exception {
         return backend.getState(tunnel);
     }
 }
