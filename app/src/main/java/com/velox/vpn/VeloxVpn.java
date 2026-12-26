@@ -3,10 +3,9 @@ package com.velox.vpn;
 
 import android.content.Context;
 
-import com.wireguard.android.backend.Backend;
 import com.wireguard.android.backend.GoBackend;
 import com.wireguard.android.backend.Tunnel;
-import com.wireguard.android.config.Config;
+import com.wireguard.config.Config;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -14,12 +13,17 @@ import java.nio.charset.StandardCharsets;
 public class VeloxVpn {
 
     private final GoBackend backend;
+
     private final Tunnel tunnel;
 
     public VeloxVpn(Context context) {
-        backend = new GoBackend(context);
+
+        backend = new GoBackend(
+                context.getApplicationContext()
+        );
 
         tunnel = new Tunnel() {
+
             @Override
             public String getName() {
                 return "Velox";
@@ -31,21 +35,35 @@ public class VeloxVpn {
         };
     }
 
-    public void connect(String configText) throws Exception {
+    public void connect(String configText)
+            throws Exception {
+
         Config config = Config.parse(
-            new ByteArrayInputStream(
-                configText.getBytes(StandardCharsets.UTF_8)
-            )
+                new ByteArrayInputStream(
+                        configText.getBytes(
+                                StandardCharsets.UTF_8
+                        )
+                )
         );
 
-        backend.setState(tunnel, Tunnel.State.UP, config);
+        backend.setState(
+                tunnel,
+                Tunnel.State.UP,
+                config
+        );
     }
 
     public void disconnect() throws Exception {
-        backend.setState(tunnel, Tunnel.State.DOWN, null);
+
+        backend.setState(
+                tunnel,
+                Tunnel.State.DOWN,
+                null
+        );
     }
 
-    public Tunnel.State getState() throws Exception {
+    public Tunnel.State getState() {
+
         return backend.getState(tunnel);
     }
 }
