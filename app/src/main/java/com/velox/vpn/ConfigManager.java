@@ -4,6 +4,7 @@ package com.velox.vpn;
 import android.content.Context;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 
@@ -33,11 +34,6 @@ public class ConfigManager {
 
             output.getFD().sync();
         }
-
-        file.setReadable(false, false);
-        file.setReadable(true, true);
-        file.setWritable(false, false);
-        file.setWritable(true, true);
     }
 
     public static String load(Context context)
@@ -48,13 +44,18 @@ public class ConfigManager {
 
         if (!file.exists()) {
             throw new IllegalStateException(
-                    "VPN configuration not imported");
+                    "Configuration not imported");
         }
 
-        byte[] data =
-                java.nio.file.Files.readAllBytes(file.toPath());
+        try (FileInputStream input =
+                     new FileInputStream(file)) {
 
-        return new String(data, StandardCharsets.UTF_8);
+            byte[] data = new byte[(int) file.length()];
+            int count = input.read(data);
+
+            return new String(
+                    data, 0, count, StandardCharsets.UTF_8);
+        }
     }
 
     public static boolean exists(Context context) {
