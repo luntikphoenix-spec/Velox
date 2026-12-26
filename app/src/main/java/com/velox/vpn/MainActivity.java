@@ -2,29 +2,83 @@
 package com.velox.vpn;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.VpnService;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 public class MainActivity extends Activity {
+
+    private static final int VPN_REQUEST = 1001;
+    private static final int FILE_REQUEST = 1002;
 
     private static final int BG = Color.rgb(5, 5, 7);
     private static final int RED = Color.rgb(255, 20, 35);
     private static final int WHITE = Color.WHITE;
     private static final int GRAY = Color.rgb(145, 145, 150);
 
-    private String currentServer = "Germany";
+    private TextView status;
+    private TextView timer;
+    private TextView connectButton;
+    private TextView disconnectButton;
+    private TextView configStatus;
+
+    private VeloxVpn vpn;
+
+    private final Handler handler =
+            new Handler(Looper.getMainLooper());
+
+    private final ExecutorService executor =
+            Executors.newSingleThreadExecutor();
+
+    private boolean connected = false;
+    private boolean busy = false;
+
+    private long connectionStart;
+
+    private final Runnable timerRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!connected) return;
+
+            long seconds =
+                    (SystemClock.elapsedRealtime()
+                    - connectionStart) / 1000;
+
+            long hours = seconds / 3600;
+            long minutes = (seconds % 3600) / 60;
+            long secs = seconds % 60;
+
+            timer.setText(String.format(
+                    java.util.Locale.US,
+                    "%02d:%02d:%02d",
+                    hours, minutes, secs));
+
+            handler.postDelayed(this, 1000);
+        }
+    };
 
     private int dp(float value) {
-        return (int) (value * getResources()
-                .getDisplayMetrics().density + 0.5f);
+        return (int) (value *
+                getResources().getDisplayMetrics().density
+                + 0.5f);
     }
 
     @Override
@@ -34,21 +88,10 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
 
-        try {
-            buildHome();
-        } catch (Exception e) {
-            showError();
-        }
-    }
+        vpn = new VeloxVpn(this);
 
-    private void showError() {
-        TextView error = new TextView(this);
-        error.setText("VELOX VPN\n\nSomething went wrong.");
-        error.setTextColor(WHITE);
-        error.setTextSize(18);
-        error.setGravity(Gravity.CENTER);
-        error.setBackgroundColor(BG);
-        setContentView(error);
+        buildHome();
+        updateConfigStatus();
     }
 
     private GradientDrawable shape(
@@ -65,7 +108,9 @@ public class MainActivity extends Activity {
         return d;
     }
 
-    private TextView text(String value, int size, int color) {
+    private TextView makeText(
+            String value, int size, int color) {
+
         TextView t = new TextView(this);
         t.setText(value);
         t.setTextSize(size);
@@ -73,322 +118,397 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setTypeface(Typeface.create(
                 "sans-serif-medium", Typeface.NORMAL));
+
         return t;
     }
 
-    private LinearLayout vertical() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        return l;
-    }
-
-    private LinearLayout horizontal() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.HORIZONTAL);
-        l.setGravity(Gravity.CENTER_VERTICAL);
-        return l;
-    }
-
     private void space(LinearLayout parent, int height) {
-        View v = new View(this);
-        parent.addView(v, new LinearLayout.LayoutParams(
-                1, dp(height)));
+        android.view.View v = new android.view.View(this);
+
+        parent.addView(v,
+                new LinearLayout.LayoutParams(1, dp(height)));
     }
 
-    private TextView button(String label, boolean filled) {
-        TextView b = text(label, 17, WHITE);
+    private TextView makeButton(
+            String label, boolean filled) {
+
+        TextView b = makeText(label, 17, WHITE);
+
         b.setPadding(dp(12), dp(15), dp(12), dp(15));
+
         b.setBackground(shape(
                 filled ? RED : BG, 2, RED, 12));
+
         return b;
     }
 
     private void buildHome() {
 
-        LinearLayout page = vertical();
-        page.setBackgroundColor(BG);
-        page.setPadding(dp(18), dp(16), dp(18), dp(20));
-
         ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
         scroll.setBackgroundColor(BG);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(20), dp(25), dp(20), dp(25));
+        page.setBackgroundColor(BG);
 
         // LOGO
 
-        LinearLayout logo = horizontal();
-
-        TextView emblem = text("⟪V⟫", 38, RED);
-
-        logo.addView(emblem,
-                new LinearLayout.LayoutParams(dp(75), dp(65)));
-
-        LinearLayout brand = vertical();
-
-        TextView name = text("VELOX VPN", 27, WHITE);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
-
-        TextView subtitle = text(
-                "FAST  •  SECURE  •  ANONYMOUS", 10, GRAY);
-
-        brand.addView(name);
-        brand.addView(subtitle);
-
-        logo.addView(brand,
-                new LinearLayout.LayoutParams(0, -2, 1));
-
-        TextView settings = text("⚙", 28, RED);
-
-        logo.addView(settings,
-                new LinearLayout.LayoutParams(dp(48), dp(55)));
-
-        settings.setOnClickListener(v -> showSettings());
+        TextView logo = makeText("⟪V⟫  VELOX VPN", 29, RED);
+        logo.setTypeface(Typeface.DEFAULT_BOLD);
 
         page.addView(logo);
-        space(page, 30);
+        space(page, 8);
 
-        // CONNECTION CIRCLE
+        TextView subtitle = makeText(
+                "FAST  •  SECURE  •  PRIVATE", 11, GRAY);
 
-        LinearLayout circle = vertical();
+        page.addView(subtitle);
+        space(page, 40);
+
+        // CONNECTION STATUS
+
+        LinearLayout circle = new LinearLayout(this);
+        circle.setOrientation(LinearLayout.VERTICAL);
         circle.setGravity(Gravity.CENTER);
-        circle.setBackground(shape(BG, 4, RED, 180));
 
-        TextView shield = text("♧", 58, RED);
+        circle.setBackground(shape(BG, 3, RED, 180));
 
-        TextView status = text("NOT CONNECTED", 19, WHITE);
+        TextView shield = makeText("♧", 58, RED);
+        status = makeText("DISCONNECTED", 19, WHITE);
         status.setTypeface(Typeface.DEFAULT_BOLD);
 
-        TextView hint = text(
-                "Tap CONNECT to start", 14, GRAY);
+        timer = makeText("00:00:00", 22, RED);
+
+        TextView hint = makeText(
+                "Your connection is protected", 12, GRAY);
 
         circle.addView(shield);
-        space(circle, 8);
+        space(circle, 10);
         circle.addView(status);
+        space(circle, 12);
+        circle.addView(timer);
+        space(circle, 8);
         circle.addView(hint);
 
-        LinearLayout.LayoutParams cp =
-                new LinearLayout.LayoutParams(dp(250), dp(250));
+        LinearLayout.LayoutParams circleParams =
+                new LinearLayout.LayoutParams(
+                        dp(255), dp(255));
 
-        cp.gravity = Gravity.CENTER;
-        page.addView(circle, cp);
+        circleParams.gravity = Gravity.CENTER;
 
-        space(page, 25);
+        page.addView(circle, circleParams);
+        space(page, 30);
 
         // CONNECT
 
-        TextView connect = button("⚡  CONNECT", true);
+        connectButton = makeButton("⚡  CONNECT", true);
 
-        page.addView(connect,
+        page.addView(connectButton,
                 new LinearLayout.LayoutParams(-1, dp(60)));
 
-        connect.setOnClickListener(v -> {
-            Toast.makeText(this,
-                    "WireGuard is not connected yet",
-                    Toast.LENGTH_SHORT).show();
-        });
+        connectButton.setOnClickListener(v -> connectVpn());
 
         space(page, 12);
 
         // DISCONNECT
 
-        TextView disconnect = button("⊘  DISCONNECT", false);
+        disconnectButton =
+                makeButton("⊘  DISCONNECT", false);
 
-        page.addView(disconnect,
+        page.addView(disconnectButton,
                 new LinearLayout.LayoutParams(-1, dp(55)));
 
-        disconnect.setOnClickListener(v -> {
-            Toast.makeText(this,
-                    "VPN is not connected",
-                    Toast.LENGTH_SHORT).show();
-        });
+        disconnectButton.setOnClickListener(v -> disconnectVpn());
 
-        space(page, 30);
-
-        // SERVERS
-
-        LinearLayout servers = vertical();
-        servers.setPadding(dp(10), dp(8), dp(10), dp(10));
-        servers.setBackground(shape(BG, 2, RED, 12));
-
-        heading(servers, "▤  SELECT SERVER");
-
-        addServer(servers, "🇩🇪", "Germany");
-        addServer(servers, "🇳🇱", "Netherlands");
-        addServer(servers, "🇺🇸", "USA");
-        addServer(servers, "🇨🇦", "Canada");
-        addServer(servers, "🇫🇷", "France");
-
-        page.addView(servers);
         space(page, 20);
 
-        // SETTINGS
+        // IMPORT CONFIGURATION
 
-        LinearLayout settingsBox = vertical();
+        TextView importButton =
+                makeButton("＋  IMPORT CONFIGURATION", false);
 
-        settingsBox.setPadding(
-                dp(10), dp(8), dp(10), dp(10));
+        page.addView(importButton,
+                new LinearLayout.LayoutParams(-1, dp(55)));
 
-        settingsBox.setBackground(shape(BG, 2, RED, 12));
+        importButton.setOnClickListener(v -> openFilePicker());
 
-        heading(settingsBox, "☷  SETTINGS");
+        configStatus = makeText(
+                "Configuration not imported", 12, GRAY);
 
-        addSetting(settingsBox, "Auto Connect");
-        addSetting(settingsBox, "Notifications");
-
-        TextView theme = settingRow(
-                "◉   Theme", "RED NEON");
-
-        settingsBox.addView(theme);
-
-        TextView config = settingRow(
-                "⚙   VPN Configuration", "›");
-
-        settingsBox.addView(config);
-
-        config.setOnClickListener(v -> showSettings());
-
-        page.addView(settingsBox);
+        page.addView(configStatus);
         space(page, 25);
 
-        // NAVIGATION
+        // SERVER
 
-        LinearLayout nav = horizontal();
-        nav.setGravity(Gravity.CENTER);
-        nav.setPadding(0, dp(12), 0, dp(12));
-        nav.setBackground(shape(BG, 1, RED, 10));
+        LinearLayout serverBox = new LinearLayout(this);
+        serverBox.setOrientation(LinearLayout.VERTICAL);
+        serverBox.setPadding(dp(12), dp(15), dp(12), dp(15));
+        serverBox.setBackground(shape(BG, 2, RED, 12));
 
-        addNav(nav, "⌂\nHOME");
-        addNav(nav, "▤\nSERVERS");
-        addNav(nav, "⚙\nSETTINGS");
+        TextView serverTitle =
+                makeText("▤  YOUR SERVER", 16, RED);
 
-        page.addView(nav);
+        serverBox.addView(serverTitle);
+
+        space(serverBox, 12);
+
+        TextView serverName =
+                makeText("🇩🇪  GERMANY", 18, WHITE);
+
+        serverBox.addView(serverName);
+
+        page.addView(serverBox);
+
+        space(page, 25);
+
+        TextView footer =
+                makeText("VELOX VPN  •  WIREGUARD", 11, GRAY);
+
+        page.addView(footer);
 
         scroll.addView(page);
         setContentView(scroll);
     }
 
-    private void heading(
-            LinearLayout parent, String title) {
+    // FILE IMPORT
 
-        TextView t = text(title, 15, RED);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(12), dp(10), dp(12), dp(10));
+    private void openFilePicker() {
 
-        parent.addView(t);
+        Intent intent = new Intent(
+                Intent.ACTION_OPEN_DOCUMENT);
+
+        intent.setType("*/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+
+        startActivityForResult(intent, FILE_REQUEST);
     }
 
-    private void addServer(
-            LinearLayout parent,
-            String flag,
-            String country) {
+    @Override
+    protected void onActivityResult(
+            int requestCode, int resultCode, Intent data) {
 
-        LinearLayout row = horizontal();
+        super.onActivityResult(
+                requestCode, resultCode, data);
 
-        row.setPadding(dp(10), dp(8), dp(10), dp(8));
-        row.setBackground(shape(BG, 1, RED, 8));
+        if (requestCode == FILE_REQUEST
+                && resultCode == RESULT_OK
+                && data != null) {
 
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(-1, dp(54));
+            Uri uri = data.getData();
 
-        params.setMargins(0, dp(4), 0, dp(4));
+            try (InputStream input =
+                         getContentResolver().openInputStream(uri);
+                 ByteArrayOutputStream output =
+                         new ByteArrayOutputStream()) {
 
-        TextView f = text(flag, 24, WHITE);
+                if (input == null) {
+                    throw new Exception("Cannot open file");
+                }
 
-        row.addView(f,
-                new LinearLayout.LayoutParams(dp(52), -1));
+                byte[] buffer = new byte[4096];
+                int count;
 
-        TextView n = text(country, 16, WHITE);
-        n.setGravity(Gravity.CENTER_VERTICAL);
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                }
 
-        row.addView(n,
-                new LinearLayout.LayoutParams(0, -1, 1));
+                String config = new String(
+                        output.toByteArray(),
+                        StandardCharsets.UTF_8);
 
-        TextView arrow = text("›", 28, RED);
-        row.addView(arrow);
+                ConfigManager.save(this, config);
 
-        row.setOnClickListener(v -> {
-            currentServer = country;
-
-            Toast.makeText(this,
-                    currentServer + " selected",
-                    Toast.LENGTH_SHORT).show();
-        });
-
-        parent.addView(row, params);
-    }
-
-    private TextView settingRow(
-            String left, String right) {
-
-        TextView t = text(
-                left + "                         " + right,
-                14, WHITE);
-
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(12), dp(14), dp(8), dp(14));
-
-        return t;
-    }
-
-    private void addSetting(
-            LinearLayout parent, String label) {
-
-        LinearLayout row = horizontal();
-
-        TextView name = text("◉   " + label, 15, WHITE);
-        name.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView toggle = text("●", 23, RED);
-
-        final boolean[] enabled = {true};
-
-        row.addView(name,
-                new LinearLayout.LayoutParams(0, dp(48), 1));
-
-        row.addView(toggle,
-                new LinearLayout.LayoutParams(dp(45), dp(48)));
-
-        row.setOnClickListener(v -> {
-            enabled[0] = !enabled[0];
-
-            toggle.setText(enabled[0] ? "●" : "○");
-
-            toggle.setTextColor(
-                    enabled[0] ? RED : GRAY);
-        });
-
-        parent.addView(row);
-    }
-
-    private void addNav(
-            LinearLayout parent, String label) {
-
-        TextView item = text(label, 13, RED);
-
-        item.setPadding(dp(18), dp(8), dp(18), dp(8));
-
-        parent.addView(item,
-                new LinearLayout.LayoutParams(0, dp(55), 1));
-
-        item.setOnClickListener(v -> {
-
-            if (label.contains("SETTINGS")) {
-                showSettings();
-
-            } else if (label.contains("SERVERS")) {
+                updateConfigStatus();
 
                 Toast.makeText(this,
-                        "Select a server above",
-                        Toast.LENGTH_SHORT).show();
+                        "Configuration imported",
+                        Toast.LENGTH_LONG).show();
 
+            } catch (Exception e) {
+                Toast.makeText(this,
+                        "Import failed: " + e.getMessage(),
+                        Toast.LENGTH_LONG).show();
+            }
+        }
+
+        if (requestCode == VPN_REQUEST) {
+
+            if (resultCode == RESULT_OK) {
+                startConnection();
             } else {
-                buildHome();
+                setStatus("VPN PERMISSION DENIED");
+                setBusy(false);
+            }
+        }
+    }
+
+    private void updateConfigStatus() {
+
+        if (ConfigManager.exists(this)) {
+            configStatus.setText(
+                    "✓  Configuration imported");
+
+            configStatus.setTextColor(
+                    Color.rgb(60, 220, 120));
+
+        } else {
+            configStatus.setText(
+                    "Configuration not imported");
+
+            configStatus.setTextColor(GRAY);
+        }
+    }
+
+    // CONNECT
+
+    private void connectVpn() {
+
+        if (connected || busy) return;
+
+        if (!ConfigManager.exists(this)) {
+
+            Toast.makeText(this,
+                    "Import WireGuard configuration first",
+                    Toast.LENGTH_LONG).show();
+
+            return;
+        }
+
+        try {
+
+            Intent intent = VpnService.prepare(this);
+
+            if (intent != null) {
+                startActivityForResult(intent, VPN_REQUEST);
+            } else {
+                startConnection();
+            }
+
+        } catch (Exception e) {
+            setStatus("VPN ERROR");
+            setBusy(false);
+        }
+    }
+
+    private void startConnection() {
+
+        if (busy || connected) return;
+
+        setBusy(true);
+        setStatus("CONNECTING...");
+
+        executor.execute(() -> {
+
+            try {
+
+                String config = ConfigManager.load(this);
+
+                vpn.connect(config);
+
+                runOnUiThread(() -> {
+
+                    connected = true;
+                    setBusy(false);
+
+                    connectionStart =
+                            SystemClock.elapsedRealtime();
+
+                    setStatus("CONNECTED");
+
+                    handler.removeCallbacks(timerRunnable);
+                    handler.post(timerRunnable);
+
+                    Toast.makeText(this,
+                            "Velox VPN connected",
+                            Toast.LENGTH_SHORT).show();
+                });
+
+            } catch (Exception e) {
+
+                runOnUiThread(() -> {
+
+                    connected = false;
+                    setBusy(false);
+                    setStatus("CONNECTION FAILED");
+
+                    Toast.makeText(this,
+                            "Error: " + e.getMessage(),
+                            Toast.LENGTH_LONG).show();
+                });
             }
         });
     }
 
-    private void showSettings() {
-        Toast.makeText(this,
-                "VELOX VPN SETTINGS",
-                Toast.LENGTH_SHORT).show();
+    // DISCONNECT
+
+    private void disconnectVpn() {
+
+        if (busy) return;
+
+        if (!connected) {
+            Toast.makeText(this,
+                    "VPN is not connected",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        setBusy(true);
+        setStatus("DISCONNECTING...");
+
+        executor.execute(() -> {
+
+            try {
+
+                vpn.disconnect();
+
+                runOnUiThread(() -> {
+
+                    connected = false;
+                    setBusy(false);
+
+                    handler.removeCallbacks(timerRunnable);
+                    timer.setText("00:00:00");
+
+                    setStatus("DISCONNECTED");
+
+                    Toast.makeText(this,
+                            "VPN disconnected",
+                            Toast.LENGTH_SHORT).show();
+                });
+
+            } catch (Exception e) {
+
+                runOnUiThread(() -> {
+                    setBusy(false);
+                    setStatus("DISCONNECT FAILED");
+
+                    Toast.makeText(this,
+                            e.getMessage(),
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    private void setStatus(String value) {
+        status.setText(value);
+    }
+
+    private void setBusy(boolean value) {
+
+        busy = value;
+
+        connectButton.setAlpha(value ? 0.5f : 1f);
+        disconnectButton.setAlpha(value ? 0.5f : 1f);
+
+        connectButton.setEnabled(!value && !connected);
+        disconnectButton.setEnabled(!value && connected);
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(timerRunnable);
+        super.onDestroy();
     }
 }
