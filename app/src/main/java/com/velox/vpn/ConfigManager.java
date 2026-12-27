@@ -19,6 +19,7 @@ public class ConfigManager {
                 !config.contains("[Interface]") ||
                 !config.contains("[Peer]") ||
                 !config.contains("PrivateKey =")) {
+
             throw new IllegalArgumentException(
                     "Invalid WireGuard configuration");
         }
@@ -29,9 +30,7 @@ public class ConfigManager {
         try (FileOutputStream output =
                      new FileOutputStream(file)) {
 
-            output.write(config.getBytes(
-                    StandardCharsets.UTF_8));
-
+            output.write(config.getBytes(StandardCharsets.UTF_8));
             output.getFD().sync();
         }
     }
@@ -50,11 +49,10 @@ public class ConfigManager {
         try (FileInputStream input =
                      new FileInputStream(file)) {
 
-            byte[] data = new byte[(int) file.length()];
-            int count = input.read(data);
+            byte[] data = input.readAllBytes();
 
             return new String(
-                    data, 0, count, StandardCharsets.UTF_8);
+                    data, StandardCharsets.UTF_8);
         }
     }
 
@@ -63,4 +61,15 @@ public class ConfigManager {
         return new File(
                 context.getFilesDir(), FILE_NAME).exists();
     }
+
+    public static void delete(Context context) {
+
+        File file = new File(
+                context.getFilesDir(), FILE_NAME);
+
+        if (file.exists()) {
+            file.delete();
+        }
+    }
 }
+
